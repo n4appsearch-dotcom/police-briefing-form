@@ -34,6 +34,7 @@
 <button type="button" class="mobile" id="see">ดูตัวอย่าง</button>
 <button type="button" class="primary" id="word">ดาวน์โหลด Word</button>
 <button type="button" id="pdf">ดาวน์โหลด PDF</button>
+<button type="button" id="png">ดาวน์โหลดภาพ PNG</button>
 <button type="button" id="clear">เริ่มข้อใหม่</button>
 </div>
 <p id="status" role="status"></p>
@@ -318,7 +319,7 @@ function crc32(bytes) {
   }
   return (crc^-1)>>>0;
 }
-function zip(files) {
+function zip(files,type="application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
   const local=[], directory=[];
   let offset=0, directoryLength=0;
   const header=(size,signature)=>{
@@ -331,16 +332,31 @@ function zip(files) {
   for(const [name,value] of Object.entries(files)) {
     const filename=enc.encode(name), data=typeof value==="string"?enc.encode(value):value, crc=crc32(data);
     const record=header(30,0x04034b50);
-    record.u16(4,20);record.u16(12,33);record.u32(14,crc);record.u32(18,data.length);record.u32(22,data.length);record.u16(26,filename.length);
+    record.u16(4,20);record.u16(6,0x0800);record.u16(12,33);record.u32(14,crc);record.u32(18,data.length);record.u32(22,data.length);record.u16(26,filename.length);
     local.push(record.bytes,filename,data);
     const entry=header(46,0x02014b50);
-    entry.u16(4,20);entry.u16(6,20);entry.u16(14,33);entry.u32(16,crc);entry.u32(20,data.length);entry.u32(24,data.length);entry.u16(28,filename.length);entry.u32(42,offset);
+    entry.u16(4,20);entry.u16(6,20);entry.u16(8,0x0800);entry.u16(14,33);entry.u32(16,crc);entry.u32(20,data.length);entry.u32(24,data.length);entry.u16(28,filename.length);entry.u32(42,offset);
     directory.push(entry.bytes,filename);
     offset+=30+filename.length+data.length;directoryLength+=46+filename.length;
   }
   const end=header(22,0x06054b50), count=Object.keys(files).length;
   end.u16(8,count);end.u16(10,count);end.u32(12,directoryLength);end.u32(16,offset);
-  return new Blob([...local,...directory,end.bytes],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
+  return new Blob([...local,...directory,end.bytes],{type});
+}
+function imageBlob(d,basename) {
+  const sheets=layout(d);
+  const images=sheets.map((lines,index)=>{
+    const canvas=draw(d,lines,index,sheets.length,2);
+    const bytes=bytesFromData(canvas.toDataURL("image/png"));
+    canvas.width=canvas.height=1;
+    return bytes;
+  });
+  if(images.length===1)return new Blob(images,{type:"image/png"});
+  const countWidth=String(images.length).length;
+  const files=Object.fromEntries(images.map((bytes,index)=>[
+    basename+" หน้า "+String(index+1).padStart(countWidth,"0")+".png",bytes
+  ]));
+  return zip(files,"application/zip");
 }
 async function exportFile(ext,build) {
   if(!form.reportValidity())return;
@@ -348,8 +364,10 @@ async function exportFile(ext,build) {
   if(!/^[0-9]+$/.test(d.no)){form.elements.no.focus();$("status").textContent="กรุณากรอกคำถามข้อที่ด้วยเลขอารบิก 0–9";return;}
   try {
     await ready();
-    const filename="ฝ่ายเงินเพิ่มฯ อต. ข้อที่ "+d.no+"."+ext;
-    download(build(d),filename);
+    const basename="ฝ่ายเงินเพิ่มฯ อต. ข้อที่ "+d.no;
+    const file=build(d,basename);
+    const filename=basename+"."+(file.type==="application/zip"?"zip":ext);
+    download(file,filename);
     $("status").textContent="สร้างไฟล์ "+filename+" แล้ว";
   } catch(error) {
     console.error(error);
@@ -358,6 +376,7 @@ async function exportFile(ext,build) {
 }
 $("word").onclick=()=>exportFile("docx",wordBlob);
 $("pdf").onclick=()=>exportFile("pdf",pdfBlob);
+$("png").onclick=()=>exportFile("png",imageBlob);
 render();
 </script></html>
 
