@@ -263,7 +263,8 @@ function onLastPage(text) {
   const fieldChar=type=>`<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
   const instruction=value=>`<w:r><w:instrText xml:space="preserve">${escapeXml(value)}</w:instrText></w:r>`;
   const fieldValue=text.replace(/["\\]/g,char=>"\\"+char);
-  const operand=name=>fieldChar("begin")+instruction(" "+name+" ")+fieldChar("separate")+run("1")+fieldChar("end");
+  // Leave the nested result empty so importers cannot display it as literal text.
+  const operand=name=>fieldChar("begin")+instruction(" "+name+" ")+fieldChar("separate")+fieldChar("end");
   return fieldChar("begin")+instruction(" IF ")+operand("PAGE")+instruction(" = ")+operand("NUMPAGES")
     +instruction(' "'+fieldValue+'" "" ')+fieldChar("separate")+run(text)+fieldChar("end");
 }
